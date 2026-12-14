@@ -98,7 +98,7 @@ powershell -File scripts\rodar.ps1 --modo assistido
 powershell -File scripts\rodar.ps1 --modo automatico
 ```
 
-Opções: `--limite 5`, `--aula 133`, `--usar-ia`.
+Opções: `--limite 5`, `--aula 133`, `--usar-ia`, `--sobrescrever`.
 
 Relatórios em `saida/relatorio_<modo>.csv`, log em `saida/execucao.log`.
 

@@ -59,11 +59,15 @@ def valores_conteudo(conteudo: dict | None) -> tuple[str, str]:
     return previsto, realizado
 
 
+def conteudo_igual(a, b) -> bool:
+    """Compara o texto exatamente como será gravado (só ignora espaços nas pontas)."""
+    return str(a or "").strip() == str(b or "").strip()
+
+
 def planejar(cliente: ClienteApi, pendencias: list[dict], conteudos: list[dict],
-             usar_ia: bool, cfg: dict, log) -> list[dict]:
+             usar_ia: bool, cfg: dict, sobrescrever: bool, log) -> list[dict]:
     por_completa, por_curta = planilhas.indexar_conteudos(conteudos)
     cache_planos: dict[tuple, list[dict]] = {}
-    sobrescrever = bool((cfg.get("sistema") or {}).get("sobrescrever", False))
     acoes = []
 
     for pend in pendencias:
@@ -103,7 +107,7 @@ def planejar(cliente: ClienteApi, pendencias: list[dict], conteudos: list[dict],
         atual_previsto = str(item.get("conteudoprevisto") or "").strip()
         atual_realizado = str(item.get("conteudorealizado") or "").strip()
 
-        if normalizar(atual_previsto) == normalizar(previsto) and normalizar(atual_realizado) == normalizar(realizado):
+        if conteudo_igual(atual_previsto, previsto) and conteudo_igual(atual_realizado, realizado):
             acao["status"] = "JA OK"
             continue
 
@@ -219,8 +223,8 @@ def executar(cliente: ClienteApi, acoes: list[dict], modo: str, log, pausa: floa
                 acao["observacao"] = "aula não apareceu na releitura"
                 continue
             ok = (
-                normalizar(item.get("conteudoprevisto")) == normalizar(acao["previsto"])
-                and normalizar(item.get("conteudorealizado")) == normalizar(acao["realizado"])
+                conteudo_igual(item.get("conteudoprevisto"), acao["previsto"])
+                and conteudo_igual(item.get("conteudorealizado"), acao["realizado"])
             )
             if not ok:
                 acao["status"] = "DIVERGENCIA"
@@ -238,6 +242,7 @@ def main(argv=None) -> int:
     parser.add_argument("--limite", type=int, help="processa só as N primeiras pendências")
     parser.add_argument("--aula", help="processa só a aula com este número")
     parser.add_argument("--usar-ia", action="store_true", help="redigir com IA conteúdos ausentes")
+    parser.add_argument("--sobrescrever", action="store_true", help="grava por cima de conteúdo já existente")
     args = parser.parse_args(argv)
 
     load_dotenv(RAIZ / ".env")
@@ -252,6 +257,7 @@ def main(argv=None) -> int:
 
     sistema = cfg.get("sistema") or {}
     api_cfg = sistema.get("api") or {}
+    sobrescrever = args.sobrescrever or bool(sistema.get("sobrescrever", False))
 
     usuario = os.getenv("BOT_USUARIO", "").strip()
     senha = os.getenv("BOT_SENHA", "").strip()
@@ -282,7 +288,7 @@ def main(argv=None) -> int:
         return 0
 
     try:
-        acoes = planejar(cliente, pendentes, conteudos, args.usar_ia, cfg, log)
+        acoes = planejar(cliente, pendentes, conteudos, args.usar_ia, cfg, sobrescrever, log)
     except ErroApi as erro:
         log.error("Falha ao consultar o plano de aula: %s", erro)
         return 1
