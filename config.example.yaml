@@ -1,0 +1,24 @@
+# ============================================================
+# Configuração do bot de lançamento de conteúdos
+# Copie para config.yaml.
+# ============================================================
+
+sistema:
+  # Usado apenas pelos scripts de diagnóstico
+  url_login: "https://meusesisenai.findes.org.br/#LoginPage"
+
+  api:
+    base_url: "https://appfindes.itvix.com.br/apiapp/apiprofessor"
+    timeout_seg: 60
+
+  # Se true, grava por cima de conteúdo já lançado.
+  sobrescrever: false
+
+execucao:
+  pausa_entre_aulas_seg: 1
+
+ia:
+  habilitado: false
+  base_url: "https://api.openai.com/v1"
+  modelo: "gpt-4o-mini"
+  plano_de_aula: "dados/plano_de_aula.md"

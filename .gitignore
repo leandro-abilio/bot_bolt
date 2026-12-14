@@ -1,0 +1,45 @@
+# ===== Segredos (nunca versionar) =====
+.env
+.env.*
+!.env.example
+sessao.json
+cookies*.json
+*.har
+*.trace
+
+# ===== Configuração local =====
+config.yaml
+
+# ===== Dados pessoais / planilhas =====
+dados/*.xlsx
+dados/*.xls
+dados/*.csv
+dados/*.ods
+
+# ===== Saídas, logs e relatórios =====
+saida/
+*.log
+relatorio_*.csv
+*.png
+*.zip
+
+# ===== Python =====
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ===== Editores e sistema =====
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ===== Ferramentas locais =====
+.tools/
