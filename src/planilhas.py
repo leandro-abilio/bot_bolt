@@ -7,6 +7,7 @@ from openpyxl import load_workbook
 from .util import normalizar, vazio
 
 CHAVE_COMPLETA = ["CODPERLET", "CODTURMA", "DISCIPLINA", "DATA", "TURNO", "AULA"]
+CHAVE_SEM_TURNO = ["CODPERLET", "CODTURMA", "DISCIPLINA", "DATA", "AULA"]
 CHAVE_CURTA = ["CODTURMA", "DATA", "AULA"]
 
 
@@ -52,22 +53,36 @@ def chave_completa(reg: Registro) -> tuple[str, ...]:
     return tuple(normalizar(reg.get(campo)) for campo in CHAVE_COMPLETA)
 
 
+def chave_sem_turno(reg: Registro) -> tuple[str, ...]:
+    return tuple(normalizar(reg.get(campo)) for campo in CHAVE_SEM_TURNO)
+
+
 def chave_curta(reg: Registro) -> tuple[str, ...]:
     return tuple(normalizar(reg.get(campo)) for campo in CHAVE_CURTA)
 
 
-def indexar_conteudos(conteudos: list[Registro]) -> tuple[dict, dict]:
-    por_completa: dict[tuple, Registro] = {}
-    por_curta: dict[tuple, Registro] = {}
-    for reg in conteudos:
-        por_completa.setdefault(chave_completa(reg), reg)
-        por_curta.setdefault(chave_curta(reg), reg)
-    return por_completa, por_curta
+class IndiceConteudos:
+    """Planilha de conteúdos indexada pelas chaves de casamento.
 
+    A descoberta pela API não traz o turno, por isso há uma chave intermediária
+    (sem turno) antes de cair na chave curta (turma + data + aula).
+    """
 
-def casar_conteudo(pend: Registro, por_completa: dict, por_curta: dict) -> Registro | None:
-    """Casa pela chave completa; se não achar, tenta turma + data + aula."""
-    return por_completa.get(chave_completa(pend)) or por_curta.get(chave_curta(pend))
+    def __init__(self, conteudos: list[Registro]):
+        self.completa: dict[tuple, Registro] = {}
+        self.sem_turno: dict[tuple, Registro] = {}
+        self.curta: dict[tuple, Registro] = {}
+        for reg in conteudos:
+            self.completa.setdefault(chave_completa(reg), reg)
+            self.sem_turno.setdefault(chave_sem_turno(reg), reg)
+            self.curta.setdefault(chave_curta(reg), reg)
+
+    def casar(self, pend: Registro) -> Registro | None:
+        return (
+            self.completa.get(chave_completa(pend))
+            or self.sem_turno.get(chave_sem_turno(pend))
+            or self.curta.get(chave_curta(pend))
+        )
 
 
 def pendente(reg: Registro) -> bool:

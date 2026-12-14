@@ -1,7 +1,11 @@
 # bot_bolt — lançamento automático de conteúdos
 
 Preenche **CONTEUDO PREVISTO** e **CONTEUDO REALIZADO** das aulas pendentes
-no Meu SESI SENAI, usando exatamente os textos da planilha de conteúdos.
+no Meu SESI SENAI.
+
+As pendências são **descobertas direto no sistema** — você não precisa exportar
+nem editar planilha de pendências. A `conteudos.xlsx` continua sendo a fonte dos
+textos a lançar.
 
 O bot **não envia e-mails**: ele faz o lançamento que ficou pendente.
 
@@ -15,9 +19,30 @@ O bot fala direto com a API que o próprio app usa:
 
 1. `POST /loginprofessor` (usuário/senha, form-urlencoded) → token + contextos
 2. `GET /planoaula/{codcoligada}/{idturmadisc}` → aulas da turma
-3. casa a aula por `CODPERLET + CODTURMA + DISCIPLINA + DATA + AULA`
+3. escolhe as aulas da janela de lançamento com previsto ou realizado vazio
 4. `POST /planoaula` → grava conteúdo previsto/realizado
 5. relê o plano de aula e confere se os valores voltaram
+
+## Janela de lançamento
+
+Por padrão o bot usa a janela do mês corrente, que é a regra do portal:
+
+| Hoje | Janela |
+|---|---|
+| dia 1 a 15 | dia 1 ao dia 15 do mês |
+| dia 16 ao fim | dia 16 ao último dia do mês |
+
+Aulas antigas e futuras ficam de fora. Para consultar outro intervalo use
+`--de` e `--ate`.
+
+## Fontes do texto (híbrido)
+
+Nesta ordem:
+
+1. `dados/conteudos.xlsx` — usado **exatamente** como está;
+2. conteúdo **previsto já cadastrado no app** (copia para o realizado);
+3. IA (`--usar-ia`, opcional e ainda desligada por padrão);
+4. nada — a aula é reportada como `SEM CONTEUDO` e não é gravada.
 
 ## Estrutura
 
@@ -26,10 +51,11 @@ bot_bolt/
 ├─ config.yaml            # URL da API e comportamento
 ├─ .env                   # usuário/senha (não compartilhe)
 ├─ dados/
-│  ├─ pendencias.xlsx     # aulas com pendência
-│  └─ conteudos.xlsx      # textos a lançar
+│  ├─ conteudos.xlsx      # textos a lançar (obrigatória)
+│  └─ pendencias.xlsx     # opcional: execuções dirigidas
 ├─ src/
 │  ├─ bot.py              # orquestrador (CLI)
+│  ├─ descoberta.py       # janela de lançamento + pendências na API
 │  ├─ api.py              # cliente da API (login, plano, gravação)
 │  ├─ planilhas.py        # leitura e casamento das planilhas
 │  ├─ ia.py               # redação opcional com IA
@@ -58,7 +84,7 @@ O `config.yaml` é local e não é versionado — copie de `config.example.yaml`
 `config.yaml`:
 
 - `sistema.api.base_url` — API do app (padrão já correto)
-- `sistema.sobrescrever` — `false` impede sobrescrever conteúdo existente
+- `sistema.sobrescrever` — `false` impede trocar conteúdo existente
 - `execucao.pausa_entre_aulas_seg` — intervalo entre gravações
 
 `.env`:
@@ -68,37 +94,50 @@ BOT_USUARIO=seu-usuario
 BOT_SENHA=sua-senha
 ```
 
-## 3. Planilhas
+## 3. Planilha de conteúdos
 
-`dados/pendencias.xlsx` — uma linha por aula pendente, com as colunas:
+`dados/conteudos.xlsx` — uma linha por aula, com as colunas:
 
 `UNIDADE, INSTRUTOR, EMAIL, CODPERLET, CODTURMA, DISCIPLINA, DATA, TURNO, AULA, FREQUENCIA LIBERADA, CONTEUDO REALIZADO, CONTEUDO PREVISTO`
 
-`dados/conteudos.xlsx` — as mesmas aulas com `CONTEUDO REALIZADO` e
-`CONTEUDO PREVISTO` preenchidos. Os textos são usados **exatamente** como estão.
+O texto é gravado exatamente como está na célula.
 
-O casamento usa `CODPERLET + CODTURMA + DISCIPLINA + DATA + TURNO + AULA`;
-se não achar, tenta `CODTURMA + DATA + AULA`. Acentos e maiúsculas não importam.
+O casamento tenta, nesta ordem:
+
+1. `CODPERLET + CODTURMA + DISCIPLINA + DATA + TURNO + AULA`
+2. `CODPERLET + CODTURMA + DISCIPLINA + DATA + AULA` (a API não traz turno)
+3. `CODTURMA + DATA + AULA`
+
+Acentos e maiúsculas/minúsculas não importam na chave, mas **importam no texto
+gravado**.
+
+`dados/pendencias.xlsx` (opcional) tem o mesmo formato, com `CONTEUDO REALIZADO`
+e `CONTEUDO PREVISTO` vazios/"VAZIO". Serve para rodar uma lista fechada com
+`--pendencias`.
 
 Para gerar planilhas de exemplo: `python scripts\exemplo_planilhas.py`.
 
 ## 4. Uso
 
 ```powershell
-# Simulação: login + leitura + plano, sem gravar nada
+# Simulação da janela atual: login + descoberta + plano, sem gravar
 powershell -File scripts\rodar.ps1 --modo dry-run
+
+# Só uma turma
+powershell -File scripts\rodar.ps1 --modo dry-run --turma AIB-ELM-12
+
+# Outro período (para conferir meses anteriores)
+powershell -File scripts\rodar.ps1 --modo dry-run --de 01/08/2026 --ate 31/08/2026
 
 # Uma aula só, pedindo confirmação
 powershell -File scripts\rodar.ps1 --modo assistido --aula 133
-
-# Tudo, pedindo confirmação antes de cada gravação
-powershell -File scripts\rodar.ps1 --modo assistido
 
 # Tudo, sem confirmação
 powershell -File scripts\rodar.ps1 --modo automatico
 ```
 
-Opções: `--limite 5`, `--aula 133`, `--usar-ia`, `--sobrescrever`.
+Opções: `--de`, `--ate`, `--turma`, `--disciplina`, `--aula`, `--limite`,
+`--pendencias`, `--sobrescrever`, `--usar-ia`.
 
 Relatórios em `saida/relatorio_<modo>.csv`, log em `saida/execucao.log`.
 
@@ -109,17 +148,23 @@ Relatórios em `saida/relatorio_<modo>.csv`, log em `saida/execucao.log`.
 | `PRONTO` | vai gravar |
 | `OK` | gravado e conferido |
 | `JA OK` | já estava igual, nada a fazer |
-| `SEM CONTEUDO` | falta texto na planilha de conteúdos |
+| `SEM CONTEUDO` | sem texto na planilha e sem conteúdo previsto no app |
 | `SEM CONTEXTO` | turma/disciplina não está nos contextos do professor |
 | `AULA NAO ENCONTRADA` | a aula não existe no plano daquela turma |
-| `BLOQUEADO` | já havia conteúdo e `sobrescrever` está desligado |
+| `BLOQUEADO` | existe conteúdo diferente e `sobrescrever` está desligado |
+| `PULADA` | pulada no modo assistido |
 | `ERRO` / `DIVERGENCIA` | falha na gravação ou na conferência |
+
+O CSV traz `ORIGEM` (`descoberta` ou `planilha`) e `FONTE` do texto
+(`planilha`, `app` ou vazio).
 
 ## 5. Segurança
 
 - A senha fica só no `.env`; o token de login vive apenas em memória.
-- `sobrescrever: false` por padrão: o bot nunca apaga conteúdo existente.
-- Sempre rode `dry-run` antes, e `--aula 133 --modo assistido` no primeiro uso.
+- O bot **só preenche campo vazio**: para trocar conteúdo existente é preciso
+  `--sobrescrever` (ou `sobrescrever: true` no `config.yaml`).
+- Sempre rode `dry-run` antes, e `--aula <primeira> --modo assistido` no
+  primeiro uso.
 - Relatórios contêm nomes/e-mails de instrutores: mantenha a pasta local.
 
 Detalhes e procedimento em caso de vazamento: [SECURITY.md](SECURITY.md).
@@ -130,11 +175,5 @@ Detalhes e procedimento em caso de vazamento: [SECURITY.md](SECURITY.md).
   `main.dart.js` do próprio app.
 - Limites de digitação do sistema (`dtlimitedigitacao*`) não são burlados;
   se a aula estiver bloqueada, o bot reporta erro.
+- A descoberta consulta todos os contextos ativos e pode levar alguns segundos.
 - Disciplina/turma precisam bater com um contexto ativo do professor.
-
-## 7. Próximos passos
-
-1. Substitua `dados/pendencias.xlsx` e `dados/conteudos.xlsx` pelos arquivos reais.
-2. Rode `--modo dry-run` e confira o relatório.
-3. Rode `--modo assistido --aula <primeira>` para validar.
-4. Depois, `--modo automatico`.
