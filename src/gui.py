@@ -44,6 +44,13 @@ LARGURAS = {
     "fonte": 90,
 }
 
+def _valor_env(valor: str) -> str:
+    """Grava no .env citando apenas quando o valor precisa."""
+    if any(c in valor for c in ' #"\t'):
+        return '"' + valor.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return valor
+
+
 TAG_POR_STATUS = {
     "OK": "ok",
     "JA OK": "ok",
@@ -66,6 +73,8 @@ class Aplicativo:
         self.acoes_por_iid: dict[str, dict] = {}
         self.iid_por_acao: dict[int, str] = {}
         self.ocupado = False
+        self.usuario_logado = ""
+        self.senha_visivel = False
         self.log = configurar_log(SAIDA, console=False)
         self.cfg = self._carregar_config()
 
@@ -82,8 +91,8 @@ class Aplicativo:
 
     def _montar_janela(self) -> None:
         self.root.title("bot_bolt — lançamento de conteúdos")
-        self.root.geometry("1100x650")
-        self.root.minsize(900, 520)
+        self.root.geometry("1100x720")
+        self.root.minsize(900, 580)
         try:
             ttk.Style().theme_use("vista")
         except tk.TclError:
@@ -95,7 +104,7 @@ class Aplicativo:
         quadro = ttk.Frame(self.root, padding=12)
         quadro.grid(row=0, column=0, sticky="nsew")
         quadro.columnconfigure(0, weight=1)
-        quadro.rowconfigure(4, weight=1)
+        quadro.rowconfigure(5, weight=1)
 
         # período
         periodo = ttk.Frame(quadro)
@@ -126,9 +135,23 @@ class Aplicativo:
         ttk.Entry(conteudos, textvariable=self.var_conteudos, width=62).pack(side="left", padx=(4, 6))
         ttk.Button(conteudos, text="Escolher…", command=self._escolher_conteudos).pack(side="left")
 
+        # credenciais (vêm do .env, podem ser salvas de volta)
+        credenciais = ttk.Frame(quadro)
+        credenciais.grid(row=3, column=0, sticky="ew", pady=(0, 8))
+        ttk.Label(credenciais, text="Usuário:").pack(side="left")
+        self.var_usuario = tk.StringVar(value=os.getenv("BOT_USUARIO", ""))
+        ttk.Entry(credenciais, textvariable=self.var_usuario, width=24).pack(side="left", padx=(4, 10))
+        ttk.Label(credenciais, text="Senha:").pack(side="left")
+        self.var_senha = tk.StringVar(value=os.getenv("BOT_SENHA", ""))
+        self.entrada_senha = ttk.Entry(credenciais, textvariable=self.var_senha, width=24, show="•")
+        self.entrada_senha.pack(side="left", padx=(4, 6))
+        self.btn_ver = ttk.Button(credenciais, text="Mostrar", width=9, command=self._alternar_senha)
+        self.btn_ver.pack(side="left")
+        ttk.Button(credenciais, text="Salvar no .env", command=self._salvar_env).pack(side="left", padx=(6, 0))
+
         # botões
         barra = ttk.Frame(quadro)
-        barra.grid(row=3, column=0, sticky="ew", pady=(0, 8))
+        barra.grid(row=4, column=0, sticky="ew", pady=(0, 8))
         self.btn_buscar = ttk.Button(barra, text="Buscar Pendências", command=self._buscar)
         self.btn_buscar.pack(side="left")
         self.btn_todas = ttk.Button(barra, text="Selecionar todas", command=self._selecionar_todas)
@@ -143,7 +166,7 @@ class Aplicativo:
 
         # lista
         moldura = ttk.Frame(quadro)
-        moldura.grid(row=4, column=0, sticky="nsew")
+        moldura.grid(row=5, column=0, sticky="nsew")
         moldura.columnconfigure(0, weight=1)
         moldura.rowconfigure(0, weight=1)
 
@@ -171,7 +194,7 @@ class Aplicativo:
 
         # rodapé
         rodape = ttk.Frame(quadro)
-        rodape.grid(row=5, column=0, sticky="ew", pady=(8, 0))
+        rodape.grid(row=6, column=0, sticky="ew", pady=(8, 0))
         self.var_status = tk.StringVar(value="Pronto.")
         ttk.Label(rodape, textvariable=self.var_status).pack(side="left")
         self.progresso = ttk.Progressbar(rodape, mode="indeterminate", length=150)
@@ -193,6 +216,57 @@ class Aplicativo:
         )
         if caminho:
             self.var_conteudos.set(caminho)
+
+    def _alternar_senha(self) -> None:
+        self.senha_visivel = not self.senha_visivel
+        self.entrada_senha.configure(show="" if self.senha_visivel else "•")
+        self.btn_ver.configure(text="Ocultar" if self.senha_visivel else "Mostrar")
+
+    def _salvar_env(self) -> None:
+        usuario = self.var_usuario.get().strip()
+        senha = self.var_senha.get()
+        if not usuario or not senha:
+            messagebox.showwarning(
+                "Salvar no .env", "Preencha usuário e senha.", parent=self.root
+            )
+            return
+        if not messagebox.askyesno(
+            "Salvar no .env",
+            "Gravar usuário e senha no arquivo .env?\n\n"
+            "O arquivo fica apenas nesta máquina e não é enviado ao GitHub.",
+            parent=self.root,
+        ):
+            return
+
+        caminho = RAIZ / ".env"
+        linhas: list[str] = []
+        if caminho.exists():
+            with open(caminho, encoding="utf-8") as arquivo:
+                linhas = arquivo.read().splitlines()
+
+        valores = {"BOT_USUARIO": usuario, "BOT_SENHA": senha}
+        encontrados: set[str] = set()
+        novas: list[str] = []
+        for linha in linhas:
+            chave = linha.split("=", 1)[0].strip() if "=" in linha else ""
+            if chave in valores:
+                novas.append(f"{chave}={_valor_env(valores[chave])}")
+                encontrados.add(chave)
+            else:
+                novas.append(linha)
+        for chave, valor in valores.items():
+            if chave not in encontrados:
+                novas.append(f"{chave}={_valor_env(valor)}")
+
+        with open(caminho, "w", encoding="utf-8", newline="\n") as arquivo:
+            arquivo.write("\n".join(novas).rstrip("\n") + "\n")
+
+        os.environ["BOT_USUARIO"] = usuario
+        os.environ["BOT_SENHA"] = senha
+        self.cliente = None
+        self.usuario_logado = ""
+        self.var_status.set("Credenciais salvas no .env.")
+        messagebox.showinfo("Salvar no .env", "Credenciais salvas.", parent=self.root)
 
     def _parametros_busca(self) -> dict:
         de = descoberta.ler_data(self.var_de.get())
@@ -217,18 +291,19 @@ class Aplicativo:
         }
 
     def _cliente(self) -> ClienteApi:
-        if self.cliente is not None:
-            return self.cliente
-
-        usuario = os.getenv("BOT_USUARIO", "").strip()
-        senha = os.getenv("BOT_SENHA", "").strip()
+        usuario = self.var_usuario.get().strip()
+        senha = self.var_senha.get()
         if not usuario or not senha:
-            raise RuntimeError("Preencha BOT_USUARIO e BOT_SENHA no arquivo .env.")
+            raise RuntimeError("Preencha usuário e senha na janela (ou salve no .env).")
+
+        if self.cliente is not None and self.usuario_logado == usuario:
+            return self.cliente
 
         api = (self.cfg.get("sistema") or {}).get("api") or {}
         cliente = ClienteApi(api.get("base_url") or BASE_PADRAO, int(api.get("timeout_seg", 60)))
         cliente.login(usuario, senha)
         self.cliente = cliente
+        self.usuario_logado = usuario
         return cliente
 
     def _valores(self, acao: dict) -> tuple:

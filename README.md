@@ -97,6 +97,9 @@ BOT_USUARIO=seu-usuario
 BOT_SENHA=sua-senha
 ```
 
+Na interface gráfica esses dois campos já aparecem preenchidos (a senha
+mascarada) e o botão **Salvar no .env** grava o que estiver na tela.
+
 ## 3. Planilha de conteúdos
 
 `dados/conteudos.xlsx` — uma linha por aula, com as colunas:
@@ -132,6 +135,9 @@ A janela já abre com a **janela de lançamento atual** preenchida.
 
 | Controle | O que faz |
 |---|---|
+| **Usuário / Senha** | credenciais carregadas do `.env`; a senha fica mascarada |
+| **Mostrar** | revela ou esconde a senha digitada |
+| **Salvar no .env** | grava usuário e senha no `.env` local (com confirmação) |
 | **Buscar Pendências** | consulta o sistema e lista as aulas do período com status |
 | **Selecionar todas** | marca todas as linhas (Ctrl+A também funciona) |
 | **Gravar selecionadas** | pede confirmação e grava só as linhas `PRONTO` |
