@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 
 from . import descoberta, planilhas
 from .api import BASE_PADRAO, ClienteApi, ErroApi
-from .bot import carregar_config, executar, planejar, salvar_relatorio
+from .bot import carregar_config, executar, planejar, salvar_espelho, salvar_relatorio
 from .util import configurar_log
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -194,6 +194,8 @@ class Aplicativo:
         self.btn_gravar.pack(side="left", padx=(8, 0))
         self.btn_relatorio = secundario("Abrir relatório", self._abrir_relatorio)
         self.btn_relatorio.pack(side="left", padx=(8, 0))
+        self.btn_espelho = secundario("Abrir espelho", self._abrir_espelho)
+        self.btn_espelho.pack(side="left", padx=(8, 0))
 
         # -------------------------------------------------------------- tabela
         cartao_tabela = ctk.CTkFrame(
@@ -348,7 +350,7 @@ class Aplicativo:
 
         self.botoes = [
             self.btn_buscar, self.btn_todas, self.btn_gravar, self.btn_relatorio,
-            self.btn_salvar_env,
+            self.btn_espelho, self.btn_salvar_env,
         ]
         self.root.protocol("WM_DELETE_WINDOW", self._sair)
 
@@ -673,6 +675,10 @@ class Aplicativo:
         sobrescrever = bool((self.cfg.get("sistema") or {}).get("sobrescrever", False))
         acoes = planejar(cliente, registros, indice, False, self.cfg, sobrescrever, self.log)
         salvar_relatorio(acoes, SAIDA / "pendencias.csv")
+        try:
+            salvar_espelho(acoes, SAIDA / "conteudos_espelho.xlsx")
+        except RuntimeError as erro:
+            self.log.warning("%s", erro)
         return acoes
 
     def _mostrar_busca(self, acoes: list[dict]) -> None:
@@ -739,6 +745,10 @@ class Aplicativo:
             cliente = self._cliente()
             executar(cliente, prontas, "automatico", self.log, pausa)
             salvar_relatorio(todas, SAIDA / "relatorio_gui.csv")
+            try:
+                salvar_espelho(todas, SAIDA / "conteudos_espelho.xlsx")
+            except RuntimeError as erro:
+                self.log.warning("%s", erro)
             return prontas
 
         self._em_thread(trabalho, self._apos_gravar, "Gravando e conferindo…")
@@ -813,6 +823,24 @@ class Aplicativo:
             os.startfile(arquivos[0])  # type: ignore[attr-defined]
         except OSError as erro:
             messagebox.showerror("Relatório", f"Não foi possível abrir:\n{erro}", parent=self.root)
+
+    def _abrir_espelho(self) -> None:
+        caminho = SAIDA / "conteudos_espelho.xlsx"
+        if not caminho.exists():
+            messagebox.showinfo(
+                "Espelho de conteúdos",
+                "Nenhum espelho ainda. Use “Buscar Pendências”.",
+                parent=self.root,
+            )
+            return
+        try:
+            os.startfile(caminho)  # type: ignore[attr-defined]
+        except OSError as erro:
+            messagebox.showerror(
+                "Espelho de conteúdos",
+                f"Não foi possível abrir:\n{erro}",
+                parent=self.root,
+            )
 
     def _sair(self) -> None:
         if self.ocupado and not messagebox.askyesno(

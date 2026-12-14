@@ -70,7 +70,7 @@ bot_bolt/
 │  ├─ gui.ps1             # abre a interface
 │  ├─ rodar.ps1           # atalho para o bot (CLI)
 │  └─ exemplo_planilhas.py
-└─ saida/                 # logs e relatórios
+└─ saida/                 # logs, relatórios e o espelho de conteúdos
 ```
 
 ## 1. Instalação
@@ -153,6 +153,7 @@ por padrão; o seletor no canto superior direito alterna entre
 | **Selecionar todas** | marca todas as linhas (Ctrl+A também funciona) |
 | **Gravar selecionadas** | pede confirmação e grava só as linhas `PRONTO` |
 | **Abrir relatório** | abre o CSV mais recente da pasta `saida` |
+| **Abrir espelho** | abre o `conteudos_espelho.xlsx` montado a partir da busca |
 | duplo clique na linha | abre os textos completos e a observação |
 
 Cores das linhas: verde = gravada, amarelo = sem conteúdo/bloqueada,
@@ -207,6 +208,29 @@ Relatórios em `saida/relatorio_<modo>.csv`, log em `saida/execucao.log`.
 
 O CSV traz `ORIGEM` (`descoberta` ou `planilha`) e `FONTE` do texto
 (`planilha`, `app` ou vazio).
+
+### Espelho para conteúdos
+
+Toda busca/relatório também gera `saida/conteudos_espelho.xlsx`, já no **mesmo
+formato da `dados/conteudos.xlsx`** (mesmas colunas, na mesma ordem). Ele vem
+pré-montado com:
+
+- as chaves da aula (`CODPERLET`, `CODTURMA`, `DISCIPLINA`, `DATA`, `TURNO`,
+  `AULA`) e os dados de instrutor/unidade;
+- os textos que o bot já resolveu (`CONTEUDO REALIZADO` / `CONTEUDO PREVISTO`);
+- **células amarelas** no que ainda falta preencher.
+
+Fluxo sugerido:
+
+1. **Buscar Pendências** (ou rodar a CLI) para gerar o espelho.
+2. **Abrir espelho**, completar as células amarelas no Excel e salvar.
+3. Usar o próprio arquivo como planilha de conteúdos:
+   `--conteudos saida\conteudos_espelho.xlsx` — ou copiar as linhas para a
+   `dados/conteudos.xlsx`.
+
+A aba `STATUS` é só referência do que foi planejado (`STATUS`, `FONTE`,
+`ORIGEM`, `OBSERVACAO`) e não é usada na leitura. Se o espelho estiver aberto
+no Excel na hora de gerar, o bot avisa e mantém o arquivo anterior intacto.
 
 ## 6. Segurança
 

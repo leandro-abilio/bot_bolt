@@ -1,4 +1,4 @@
-# Roadmap — bot_bolt
+﻿# Roadmap — bot_bolt
 
 > **Versão:** 0.4 · **Última atualização:** 14/12/2026 · commit **`082977d`**
 > **Repositório:** <https://github.com/leandro-abilio/bot_bolt>
@@ -39,6 +39,7 @@ Princípios que guiam as decisões de produto:
 | Fallback híbrido (planilha → conteúdo do app) | ✅ disponível |
 | Gravação + releitura de conferência | ✅ disponível |
 | Relatório CSV com status e origem | ✅ disponível |
+| Espelho de conteúdos (`conteudos_espelho.xlsx`) | ✅ disponível |
 | CLI: `dry-run`, `assistido`, `automatico`, filtros | ✅ disponível |
 | GUI: busca, seleção, gravação, temas, credenciais | ✅ disponível |
 | Redação por IA | 🧪 experimental (desligada) |
@@ -76,6 +77,7 @@ reais gravadas e verificadas em 14/12/2026, janela de lançamento de 1–15 ou
                                       │
                                       ▼
                         saida/relatorio_<modo>.csv
+                        saida/conteudos_espelho.xlsx
 ```
 
 | Módulo | Papel |
@@ -115,6 +117,16 @@ reais gravadas e verificadas em 14/12/2026, janela de lançamento de 1–15 ou
 - Credenciais carregadas do `.env`, com máscara e gravação de volta.
 - Reescrita em CustomTkinter: painel lateral, tema Sistema/Claro/Escuro,
   layout responsivo e execução em segundo plano.
+
+### M3.5 — Espelho para conteúdos ✅
+`2e25a9f`
+
+- Todo relatório também gera `saida/conteudos_espelho.xlsx` no mesmo formato da
+  `dados/conteudos.xlsx`, com as chaves da aula e os textos já resolvidos.
+- Células amarelas marcam o que falta preencher; aba `STATUS` documenta o plano.
+- Botão **Abrir espelho** na GUI e gravação atômica (arquivo anterior preservado
+  se o Excel estiver aberto).
+- O espelho pode ser usado direto em `--conteudos`, sem remontar colunas.
 
 ---
 
@@ -224,8 +236,9 @@ powershell -File scripts\rodar.ps1 --modo assistido --aula 133
 ```
 
 Saídas para inspecionar: `saida/execucao.log`, `saida/relatorio_dry-run.csv`,
-`saida/pendencias.csv` (GUI, a cada busca) e `saida/relatorio_gui.csv` (GUI,
-a cada gravação).
+`saida/pendencias.csv` (GUI, a cada busca), `saida/relatorio_gui.csv` (GUI,
+a cada gravação) e `saida/conteudos_espelho.xlsx` (formato da planilha de
+conteúdos, pronto para completar).
 
 Critério de sucesso de gravação: `STATUS = OK` **após a releitura**, não apenas
 HTTP 200.
@@ -273,6 +286,7 @@ HTTP 200.
 | 0.2 | `bcea4dd` | comparação exata + `--sobrescrever` |
 | 0.3 | `9223487` | descoberta de pendências + fallback do app |
 | 0.4 | `082977d` | GUI CustomTkinter, temas e credenciais na janela |
+| 0.5 | `2e25a9f` | espelho de conteúdos gerado junto do relatório |
 
 ---
 

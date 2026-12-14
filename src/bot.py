@@ -8,6 +8,9 @@ from pathlib import Path
 
 import yaml
 from dotenv import load_dotenv
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 from . import descoberta, ia, planilhas
 from .api import ClienteApi, ErroApi
@@ -15,6 +18,19 @@ from .util import configurar_log, normalizar
 
 RAIZ = Path(__file__).resolve().parent.parent
 STATUS_OK = {"OK", "JA OK", "PULADA"}
+
+# Mesma ordem da dados/conteudos.xlsx: o espelho pode ser usado direto como
+# planilha de conteúdos, basta preencher os textos e salvar.
+COLUNAS_CONTEUDOS = [
+    "UNIDADE", "INSTRUTOR", "EMAIL", "CODPERLET", "CODTURMA", "DISCIPLINA",
+    "DATA", "TURNO", "AULA", "FREQUENCIA LIBERADA",
+    "CONTEUDO REALIZADO", "CONTEUDO PREVISTO",
+]
+LARGURAS_CONTEUDOS = {
+    "UNIDADE": 38, "INSTRUTOR": 24, "EMAIL": 30, "CODPERLET": 11,
+    "CODTURMA": 14, "DISCIPLINA": 34, "DATA": 12, "TURNO": 11, "AULA": 8,
+    "FREQUENCIA LIBERADA": 18, "CONTEUDO REALIZADO": 50, "CONTEUDO PREVISTO": 50,
+}
 
 
 def carregar_config(caminho: Path) -> dict:
@@ -201,6 +217,117 @@ def salvar_relatorio(acoes: list[dict], caminho: Path) -> Path:
     return caminho
 
 
+def _aula_para_excel(valor):
+    texto = str(valor or "").strip()
+    return int(texto) if texto.isdigit() else texto
+
+
+def salvar_espelho(acoes: list[dict], caminho: Path) -> Path:
+    """Gera um .xlsx no mesmo formato de dados/conteudos.xlsx, já preenchido.
+
+    A ideia é o instrutor abrir no Excel, completar os textos que faltam e usar
+    o arquivo direto como planilha de conteúdos (ou copiar as linhas), sem
+    remontar as colunas.
+    """
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+
+    wb = Workbook()
+    aba = wb.active
+    aba.title = "Dados"
+    aba.append(COLUNAS_CONTEUDOS)
+
+    for acao in acoes:
+        pend = acao["pend"]
+        aba.append([
+            pend.get("UNIDADE", ""),
+            pend.get("INSTRUTOR", ""),
+            pend.get("EMAIL", ""),
+            pend.get("CODPERLET", ""),
+            pend.get("CODTURMA", ""),
+            pend.get("DISCIPLINA", ""),
+            pend.get("DATA", ""),
+            pend.get("TURNO", ""),
+            _aula_para_excel(pend.get("AULA")),
+            pend.get("FREQUENCIA LIBERADA", ""),
+            acao.get("previsto") or None,
+            acao.get("realizado") or None,
+        ])
+
+    fonte_cabecalho = Font(bold=True, color="FFFFFF")
+    fundo_cabecalho = PatternFill("solid", fgColor="1F3864")
+    for coluna, nome in enumerate(COLUNAS_CONTEUDOS, 1):
+        celula = aba.cell(row=1, column=coluna)
+        celula.font = fonte_cabecalho
+        celula.fill = fundo_cabecalho
+        celula.alignment = Alignment(horizontal="center", vertical="center")
+        aba.column_dimensions[get_column_letter(coluna)].width = LARGURAS_CONTEUDOS.get(nome, 14)
+
+    for linha in aba.iter_rows(min_row=2):
+        for celula in linha:
+            celula.alignment = Alignment(
+                vertical="top",
+                wrap_text=celula.column_letter in {"A", "F", "K", "L"},
+            )
+
+    # Marca em amarelo o que o instrutor precisa preencher no Excel.
+    vazio_preencher = PatternFill("solid", fgColor="FFF2CC")
+    for linha in aba.iter_rows(min_row=2, min_col=11, max_col=12):
+        for celula in linha:
+            if not celula.value:
+                celula.fill = vazio_preencher
+
+    aba.freeze_panes = "A2"
+    if acoes:
+        aba.auto_filter.ref = aba.dimensions
+
+    # Segunda aba só como referência do que foi planejado (não é usada na leitura).
+    status = wb.create_sheet("STATUS")
+    status.append(
+        ["CODTURMA", "DISCIPLINA", "DATA", "AULA", "STATUS", "FONTE", "ORIGEM", "OBSERVACAO"]
+    )
+    for acao in acoes:
+        pend = acao["pend"]
+        status.append([
+            pend.get("CODTURMA", ""),
+            pend.get("DISCIPLINA", ""),
+            pend.get("DATA", ""),
+            _aula_para_excel(pend.get("AULA")),
+            acao["status"],
+            acao.get("fonte") or "",
+            acao.get("origem", ""),
+            acao.get("observacao", ""),
+        ])
+    for celula in status[1]:
+        celula.font = fonte_cabecalho
+        celula.fill = fundo_cabecalho
+    status.freeze_panes = "A2"
+    for coluna, largura in enumerate((14, 34, 12, 8, 20, 10, 12, 50), 1):
+        status.column_dimensions[get_column_letter(coluna)].width = largura
+
+    wb.active = 0
+    wb.properties.title = "Espelho de conteúdos — bot_bolt"
+    wb.properties.description = (
+        "Pré-montado a partir do relatório. Preencha as células amarelas e use "
+        "este arquivo como planilha de conteúdos."
+    )
+
+    # Grava num temporário e só então substitui o destino: se o Excel estiver
+    # com o arquivo aberto, o espelho anterior continua intacto.
+    temporario = caminho.with_name(f".{caminho.stem}.tmp{caminho.suffix}")
+    try:
+        wb.save(temporario)
+        os.replace(temporario, caminho)
+    except PermissionError as erro:
+        raise RuntimeError(
+            f"O espelho está aberto no Excel: {caminho}. "
+            "Feche o arquivo e repita a operação."
+        ) from erro
+    finally:
+        if temporario.exists():
+            temporario.unlink(missing_ok=True)
+    return caminho
+
+
 def confirmar(acao: dict) -> bool:
     pend = acao["pend"]
     fonte = f" [{acao['fonte']}]" if acao.get("fonte") else ""
@@ -375,6 +502,11 @@ def main(argv=None) -> int:
     if not pendentes:
         caminho = salvar_relatorio([], saida / f"relatorio_{args.modo}.csv")
         log.info("Nada a fazer no período. Relatório vazio em %s", caminho)
+        try:
+            espelho = salvar_espelho([], saida / "conteudos_espelho.xlsx")
+            log.info("Espelho para conteúdos: %s", espelho)
+        except RuntimeError as erro:
+            log.warning("%s", erro)
         return 0
 
     indice = planilhas.IndiceConteudos(conteudos)
@@ -393,6 +525,11 @@ def main(argv=None) -> int:
 
     caminho = salvar_relatorio(acoes, saida / f"relatorio_{args.modo}.csv")
     log.info("Relatório: %s", caminho)
+    try:
+        espelho = salvar_espelho(acoes, saida / "conteudos_espelho.xlsx")
+        log.info("Espelho para conteúdos: %s", espelho)
+    except RuntimeError as erro:
+        log.warning("%s", erro)
 
     if args.modo == "dry-run":
         return 0
