@@ -9,6 +9,9 @@ textos a lançar.
 
 O bot **não envia e-mails**: ele faz o lançamento que ficou pendente.
 
+Para histórico, decisões tomadas, estado dos lançamentos e backlog, veja
+[ROADMAP.md](ROADMAP.md).
+
 ## Por que API e não cliques na tela
 
 O site (`meusesisenai.findes.org.br`) é um app **Flutter Web**: a interface é
