@@ -119,7 +119,7 @@ reais gravadas e verificadas em 14/12/2026, janela de lançamento de 1–15 ou
   layout responsivo e execução em segundo plano.
 
 ### M3.5 — Espelho para conteúdos ✅
-`2e25a9f`
+`84dace9`
 
 - Todo relatório também gera `saida/conteudos_espelho.xlsx` no mesmo formato da
   `dados/conteudos.xlsx`, com as chaves da aula e os textos já resolvidos.
@@ -286,7 +286,7 @@ HTTP 200.
 | 0.2 | `bcea4dd` | comparação exata + `--sobrescrever` |
 | 0.3 | `9223487` | descoberta de pendências + fallback do app |
 | 0.4 | `082977d` | GUI CustomTkinter, temas e credenciais na janela |
-| 0.5 | `2e25a9f` | espelho de conteúdos gerado junto do relatório |
+| 0.5 | `84dace9` | espelho de conteúdos gerado junto do relatório |
 
 ---
 
