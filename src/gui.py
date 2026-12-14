@@ -1,8 +1,7 @@
-"""Interface gráfica simples do bot_bolt (Tkinter, sem dependências extras).
+"""Interface gráfica moderna do bot_bolt (CustomTkinter).
 
-Fluxo: escolher o período -> "Buscar Pendências" -> selecionar as aulas ->
-"Gravar selecionadas". Todo acesso à rede roda em segundo plano para a
-janela não travar.
+Layout: tabela de pendências à esquerda e painel de acesso/consulta à direita.
+O tema acompanha o Windows/macOS (Sistema) e pode ser trocado na hora.
 """
 from __future__ import annotations
 
@@ -14,6 +13,8 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+import customtkinter as ctk
+from customtkinter import AppearanceModeTracker
 from dotenv import load_dotenv
 
 from . import descoberta, planilhas
@@ -36,20 +37,22 @@ TITULOS = {
     "fonte": "Fonte",
 }
 LARGURAS = {
-    "turma": 130,
-    "disciplina": 420,
-    "data": 95,
-    "aula": 60,
-    "status": 130,
-    "fonte": 90,
+    "turma": 105,
+    "disciplina": 300,
+    "data": 85,
+    "aula": 50,
+    "status": 115,
+    "fonte": 62,
 }
 
-def _valor_env(valor: str) -> str:
-    """Grava no .env citando apenas quando o valor precisa."""
-    if any(c in valor for c in ' #"\t'):
-        return '"' + valor.replace("\\", "\\\\").replace('"', '\\"') + '"'
-    return valor
+COR_JANELA = ("#eef1f4", "#101112")
+COR_CARTAO = ("#ffffff", "#1c1d1e")
+COR_BORDA = ("#dde2e7", "#2b2d2e")
+COR_TEXTO = ("#1a1d21", "#e9eaeb")
+COR_SUAVE = ("#5c6672", "#9aa2aa")
 
+FONTE = ("Segoe UI", 10)
+FONTE_CABECALHO = ("Segoe UI", 10, "bold")
 
 TAG_POR_STATUS = {
     "OK": "ok",
@@ -62,6 +65,13 @@ TAG_POR_STATUS = {
     "ERRO VERIFICACAO": "erro",
     "DIVERGENCIA": "erro",
 }
+
+
+def _valor_env(valor: str) -> str:
+    """Grava no .env citando apenas quando o valor precisa."""
+    if any(c in valor for c in ' #"\t'):
+        return '"' + valor.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return valor
 
 
 class Aplicativo:
@@ -78,8 +88,14 @@ class Aplicativo:
         self.log = configurar_log(SAIDA, console=False)
         self.cfg = self._carregar_config()
 
+        ctk.set_default_color_theme("blue")
+        ctk.set_appearance_mode("system")
+        self.tema_atual = ctk.get_appearance_mode()
+        AppearanceModeTracker.add(self._tema_mudou)
+
         self._montar_janela()
         self._periodo_padrao()
+        self._aplicar_estilo_tabela()
         self.root.after(80, self._processar_fila)
 
     # ------------------------------------------------------------------ setup
@@ -89,119 +105,331 @@ class Aplicativo:
             return carregar_config(CONFIG)
         return {"sistema": {"api": {}}, "execucao": {}}
 
+    def _fonte(self, tamanho: int = 13, peso: str = "normal") -> ctk.CTkFont:
+        return ctk.CTkFont(family="Segoe UI", size=tamanho, weight=peso)
+
     def _montar_janela(self) -> None:
         self.root.title("bot_bolt — lançamento de conteúdos")
-        self.root.geometry("1100x720")
-        self.root.minsize(900, 580)
-        try:
-            ttk.Style().theme_use("vista")
-        except tk.TclError:
-            pass
+        tela_l = self.root.winfo_screenwidth()
+        tela_a = self.root.winfo_screenheight()
+        largura = min(1240, tela_l - 60)
+        altura = min(780, tela_a - 140)
+        x = max(0, (tela_l - largura) // 2)
+        y = max(0, (tela_a - altura) // 2 - 40)
+        self.root.geometry(f"{largura}x{altura}+{x}+{y}")
+        self.root.minsize(min(1060, largura), min(680, altura))
+        self.root.configure(fg_color=COR_JANELA)
+        self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_rowconfigure(1, weight=1)
 
-        self.root.columnconfigure(0, weight=1)
-        self.root.rowconfigure(0, weight=1)
+        fonte_titulo = self._fonte(22, "bold")
+        fonte_sub = self._fonte(12)
+        fonte_cartao = self._fonte(13, "bold")
+        fonte_rotulo = self._fonte(11)
+        fonte_texto = self._fonte(13)
 
-        quadro = ttk.Frame(self.root, padding=12)
-        quadro.grid(row=0, column=0, sticky="nsew")
-        quadro.columnconfigure(0, weight=1)
-        quadro.rowconfigure(5, weight=1)
+        # ---------------------------------------------------------- cabeçalho
+        topo = ctk.CTkFrame(self.root, fg_color=COR_JANELA)
+        topo.grid(row=0, column=0, sticky="ew", padx=20, pady=(16, 10))
+        topo.grid_columnconfigure(0, weight=1)
 
-        # período
-        periodo = ttk.Frame(quadro)
-        periodo.grid(row=0, column=0, sticky="w", pady=(0, 6))
-        ttk.Label(periodo, text="Período:").pack(side="left")
-        self.var_de = tk.StringVar()
-        self.var_ate = tk.StringVar()
-        ttk.Entry(periodo, textvariable=self.var_de, width=12).pack(side="left", padx=(4, 2))
-        ttk.Label(periodo, text="até").pack(side="left")
-        ttk.Entry(periodo, textvariable=self.var_ate, width=12).pack(side="left", padx=(4, 6))
-        ttk.Button(periodo, text="Janela atual", command=self._periodo_padrao).pack(side="left")
+        ctk.CTkLabel(topo, text="bot_bolt", font=fonte_titulo, text_color=COR_TEXTO).grid(
+            row=0, column=0, sticky="w"
+        )
+        ctk.CTkLabel(
+            topo,
+            text="Lançamento de conteúdos · Meu SESI SENAI",
+            font=fonte_sub,
+            text_color=COR_SUAVE,
+        ).grid(row=1, column=0, sticky="w")
 
-        # filtros
-        filtros = ttk.Frame(quadro)
-        filtros.grid(row=1, column=0, sticky="ew", pady=(0, 6))
-        ttk.Label(filtros, text="Turma:").pack(side="left")
-        self.var_turma = tk.StringVar()
-        ttk.Entry(filtros, textvariable=self.var_turma, width=20).pack(side="left", padx=(4, 12))
-        ttk.Label(filtros, text="Disciplina:").pack(side="left")
-        self.var_disciplina = tk.StringVar()
-        ttk.Entry(filtros, textvariable=self.var_disciplina, width=48).pack(side="left", padx=(4, 0))
+        self.seletor_tema = ctk.CTkSegmentedButton(
+            topo,
+            values=["Sistema", "Claro", "Escuro"],
+            command=self._mudar_tema,
+            width=250,
+            height=30,
+            font=self._fonte(12),
+        )
+        self.seletor_tema.set("Sistema")
+        self.seletor_tema.grid(row=0, column=1, rowspan=2, sticky="e")
 
-        # planilha de conteúdos
-        conteudos = ttk.Frame(quadro)
-        conteudos.grid(row=2, column=0, sticky="ew", pady=(0, 8))
-        ttk.Label(conteudos, text="Planilha de conteúdos:").pack(side="left")
-        self.var_conteudos = tk.StringVar(value=CONTEUDOS_PADRAO)
-        ttk.Entry(conteudos, textvariable=self.var_conteudos, width=62).pack(side="left", padx=(4, 6))
-        ttk.Button(conteudos, text="Escolher…", command=self._escolher_conteudos).pack(side="left")
+        # -------------------------------------------------------------- corpo
+        corpo = ctk.CTkFrame(self.root, fg_color=COR_JANELA)
+        corpo.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 16))
+        corpo.grid_columnconfigure(0, weight=1)
+        corpo.grid_columnconfigure(1, minsize=346)
+        corpo.grid_rowconfigure(0, weight=1)
 
-        # credenciais (vêm do .env, podem ser salvas de volta)
-        credenciais = ttk.Frame(quadro)
-        credenciais.grid(row=3, column=0, sticky="ew", pady=(0, 8))
-        ttk.Label(credenciais, text="Usuário:").pack(side="left")
-        self.var_usuario = tk.StringVar(value=os.getenv("BOT_USUARIO", ""))
-        ttk.Entry(credenciais, textvariable=self.var_usuario, width=24).pack(side="left", padx=(4, 10))
-        ttk.Label(credenciais, text="Senha:").pack(side="left")
-        self.var_senha = tk.StringVar(value=os.getenv("BOT_SENHA", ""))
-        self.entrada_senha = ttk.Entry(credenciais, textvariable=self.var_senha, width=24, show="•")
-        self.entrada_senha.pack(side="left", padx=(4, 6))
-        self.btn_ver = ttk.Button(credenciais, text="Mostrar", width=9, command=self._alternar_senha)
-        self.btn_ver.pack(side="left")
-        ttk.Button(credenciais, text="Salvar no .env", command=self._salvar_env).pack(side="left", padx=(6, 0))
+        painel = ctk.CTkFrame(corpo, fg_color=COR_JANELA)
+        painel.grid(row=0, column=0, sticky="nsew", padx=(0, 16))
+        painel.grid_columnconfigure(0, weight=1)
+        painel.grid_rowconfigure(1, weight=1)
 
-        # botões
-        barra = ttk.Frame(quadro)
-        barra.grid(row=4, column=0, sticky="ew", pady=(0, 8))
-        self.btn_buscar = ttk.Button(barra, text="Buscar Pendências", command=self._buscar)
+        # ------------------------------------------------------------ toolbar
+        barra = ctk.CTkFrame(painel, fg_color=COR_JANELA)
+        barra.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+
+        self.btn_buscar = ctk.CTkButton(
+            barra, text="Buscar Pendências", command=self._buscar,
+            height=36, corner_radius=9, font=self._fonte(13, "bold"),
+        )
         self.btn_buscar.pack(side="left")
-        self.btn_todas = ttk.Button(barra, text="Selecionar todas", command=self._selecionar_todas)
-        self.btn_todas.pack(side="left", padx=(6, 0))
-        self.btn_gravar = ttk.Button(barra, text="Gravar selecionadas", command=self._gravar)
-        self.btn_gravar.pack(side="left", padx=(6, 0))
-        self.btn_relatorio = ttk.Button(barra, text="Abrir relatório", command=self._abrir_relatorio)
-        self.btn_relatorio.pack(side="left", padx=(6, 0))
-        self.btn_sair = ttk.Button(barra, text="Sair", command=self._sair)
-        self.btn_sair.pack(side="right")
-        self.botoes = [self.btn_buscar, self.btn_todas, self.btn_gravar, self.btn_relatorio, self.btn_sair]
 
-        # lista
-        moldura = ttk.Frame(quadro)
-        moldura.grid(row=5, column=0, sticky="nsew")
-        moldura.columnconfigure(0, weight=1)
-        moldura.rowconfigure(0, weight=1)
+        def secundario(texto: str, comando) -> ctk.CTkButton:
+            return ctk.CTkButton(
+                barra, text=texto, command=comando, height=36, corner_radius=9,
+                fg_color="transparent", border_width=1, border_color=COR_BORDA,
+                text_color=COR_TEXTO, hover_color=("#e3e7eb", "#2a2c2d"),
+                font=self._fonte(12),
+            )
 
-        self.tree = ttk.Treeview(moldura, columns=COLUNAS, show="headings", selectmode="extended")
+        self.btn_todas = secundario("Selecionar todas", self._selecionar_todas)
+        self.btn_todas.pack(side="left", padx=(8, 0))
+        self.btn_gravar = ctk.CTkButton(
+            barra, text="Gravar selecionadas", command=self._gravar,
+            height=36, corner_radius=9, fg_color="#2f7d32", hover_color="#276a29",
+            font=self._fonte(12, "bold"),
+        )
+        self.btn_gravar.pack(side="left", padx=(8, 0))
+        self.btn_relatorio = secundario("Abrir relatório", self._abrir_relatorio)
+        self.btn_relatorio.pack(side="left", padx=(8, 0))
+
+        # -------------------------------------------------------------- tabela
+        cartao_tabela = ctk.CTkFrame(
+            painel, fg_color=COR_CARTAO, corner_radius=14,
+            border_width=1, border_color=COR_BORDA,
+        )
+        cartao_tabela.grid(row=1, column=0, sticky="nsew")
+        cartao_tabela.grid_columnconfigure(0, weight=1)
+        cartao_tabela.grid_rowconfigure(0, weight=1)
+
+        self.tree = ttk.Treeview(
+            cartao_tabela, columns=COLUNAS, show="headings", selectmode="extended"
+        )
         for coluna in COLUNAS:
             self.tree.heading(coluna, text=TITULOS[coluna])
             self.tree.column(
                 coluna,
                 width=LARGURAS[coluna],
+                minwidth=200 if coluna == "disciplina" else 45,
                 anchor="w" if coluna == "disciplina" else "center",
                 stretch=(coluna == "disciplina"),
             )
-        self.tree.grid(row=0, column=0, sticky="nsew")
-        rolagem = ttk.Scrollbar(moldura, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=rolagem.set)
-        rolagem.grid(row=0, column=1, sticky="ns")
+        self.tree.grid(row=0, column=0, sticky="nsew", padx=(12, 6), pady=12)
 
-        self.tree.tag_configure("ok", background="#e6f4ea")
-        self.tree.tag_configure("aviso", background="#fff4d6")
-        self.tree.tag_configure("erro", background="#fde2e1")
+        rolagem = ctk.CTkScrollbar(cartao_tabela, command=self.tree.yview)
+        rolagem.grid(row=0, column=1, sticky="ns", padx=(0, 10), pady=12)
+        self.tree.configure(yscrollcommand=rolagem.set)
 
         self.tree.bind("<Double-1>", self._detalhes)
         self.tree.bind("<Return>", self._detalhes)
         self.tree.bind("<Control-a>", self._selecionar_todas)
 
-        # rodapé
-        rodape = ttk.Frame(quadro)
-        rodape.grid(row=6, column=0, sticky="ew", pady=(8, 0))
+        # -------------------------------------------------------------- rodapé
+        rodape = ctk.CTkFrame(painel, fg_color=COR_JANELA)
+        rodape.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        rodape.grid_columnconfigure(0, weight=1)
         self.var_status = tk.StringVar(value="Pronto.")
-        ttk.Label(rodape, textvariable=self.var_status).pack(side="left")
-        self.progresso = ttk.Progressbar(rodape, mode="indeterminate", length=150)
+        ctk.CTkLabel(
+            rodape, textvariable=self.var_status, text_color=COR_SUAVE, font=self._fonte(12)
+        ).grid(row=0, column=0, sticky="w")
+        self.progresso = ctk.CTkProgressBar(rodape, mode="indeterminate", width=140, height=8)
 
+        # ------------------------------------------------------------- lateral
+        lateral = ctk.CTkScrollableFrame(corpo, fg_color=COR_JANELA, width=330)
+        lateral.grid(row=0, column=1, sticky="nsew")
+        self.lateral = lateral
+        self._barra_lateral = True
+        self._lateral_agendado = None
+        for atraso in (250, 600, 1200):
+            lateral.after(atraso, self._ajustar_lateral)
+        self.root.bind("<Configure>", self._janela_mudou, add="+")
+
+        def cartao(titulo: str) -> ctk.CTkFrame:
+            caixa = ctk.CTkFrame(
+                lateral, fg_color=COR_CARTAO, corner_radius=14,
+                border_width=1, border_color=COR_BORDA,
+            )
+            caixa.pack(fill="x", pady=(0, 10))
+            ctk.CTkLabel(caixa, text=titulo, font=fonte_cartao, text_color=COR_TEXTO).pack(
+                anchor="w", padx=14, pady=(10, 0)
+            )
+            interno = ctk.CTkFrame(caixa, fg_color="transparent")
+            interno.pack(fill="x", padx=14, pady=(0, 10))
+            return interno
+
+        def rotulo(pai, texto: str) -> None:
+            ctk.CTkLabel(
+                pai, text=texto, font=fonte_rotulo, text_color=COR_SUAVE
+            ).pack(anchor="w", pady=(5, 1))
+
+        # acesso
+        acesso = cartao("Acesso")
+        rotulo(acesso, "Usuário")
+        self.var_usuario = tk.StringVar(value=os.getenv("BOT_USUARIO", ""))
+        ctk.CTkEntry(
+            acesso, textvariable=self.var_usuario, height=32, font=fonte_texto
+        ).pack(fill="x")
+
+        rotulo(acesso, "Senha")
+        linha_senha = ctk.CTkFrame(acesso, fg_color="transparent")
+        linha_senha.pack(fill="x")
+        self.var_senha = tk.StringVar(value=os.getenv("BOT_SENHA", ""))
+        self.entrada_senha = ctk.CTkEntry(
+            linha_senha, textvariable=self.var_senha, height=32, show="•", font=fonte_texto
+        )
+        self.entrada_senha.pack(side="left", fill="x", expand=True)
+        self.btn_ver = ctk.CTkButton(
+            linha_senha, text="Mostrar", width=68, height=32, corner_radius=8,
+            command=self._alternar_senha, fg_color="transparent", border_width=1,
+            border_color=COR_BORDA, text_color=COR_TEXTO,
+            hover_color=("#e3e7eb", "#2a2c2d"), font=self._fonte(11),
+        )
+        self.btn_ver.pack(side="left", padx=(6, 0))
+
+        self.btn_salvar_env = ctk.CTkButton(
+            acesso, text="Salvar no .env", height=32, corner_radius=8,
+            command=self._salvar_env, fg_color="transparent", border_width=1,
+            border_color=COR_BORDA, text_color=COR_TEXTO,
+            hover_color=("#e3e7eb", "#2a2c2d"), font=self._fonte(12),
+        )
+        self.btn_salvar_env.pack(fill="x", pady=(10, 0))
+
+        # consulta
+        consulta = cartao("Consulta")
+        linha_datas = ctk.CTkFrame(consulta, fg_color="transparent")
+        linha_datas.pack(fill="x")
+        coluna_de = ctk.CTkFrame(linha_datas, fg_color="transparent")
+        coluna_de.pack(side="left", fill="x", expand=True, padx=(0, 5))
+        ctk.CTkLabel(
+            coluna_de, text="De", font=fonte_rotulo, text_color=COR_SUAVE
+        ).pack(anchor="w")
+        self.var_de = tk.StringVar()
+        ctk.CTkEntry(coluna_de, textvariable=self.var_de, height=32, font=fonte_texto).pack(fill="x")
+
+        coluna_ate = ctk.CTkFrame(linha_datas, fg_color="transparent")
+        coluna_ate.pack(side="left", fill="x", expand=True, padx=(5, 0))
+        ctk.CTkLabel(
+            coluna_ate, text="Até", font=fonte_rotulo, text_color=COR_SUAVE
+        ).pack(anchor="w")
+        self.var_ate = tk.StringVar()
+        ctk.CTkEntry(coluna_ate, textvariable=self.var_ate, height=32, font=fonte_texto).pack(fill="x")
+
+        ctk.CTkButton(
+            consulta, text="Janela atual", height=32, corner_radius=8,
+            command=self._periodo_padrao, fg_color="transparent", border_width=1,
+            border_color=COR_BORDA, text_color=COR_TEXTO,
+            hover_color=("#e3e7eb", "#2a2c2d"), font=self._fonte(12),
+        ).pack(fill="x", pady=(8, 2))
+
+        rotulo(consulta, "Turma")
+        self.var_turma = tk.StringVar()
+        ctk.CTkEntry(consulta, textvariable=self.var_turma, height=32, font=fonte_texto).pack(fill="x")
+
+        rotulo(consulta, "Disciplina")
+        self.var_disciplina = tk.StringVar()
+        ctk.CTkEntry(consulta, textvariable=self.var_disciplina, height=32, font=fonte_texto).pack(fill="x")
+
+        # planilha de conteúdos (fonte dos textos)
+        rotulo(consulta, "Planilha de conteúdos")
+        linha_planilha = ctk.CTkFrame(consulta, fg_color="transparent")
+        linha_planilha.pack(fill="x")
+        self.var_conteudos = tk.StringVar(value=CONTEUDOS_PADRAO)
+        ctk.CTkEntry(
+            linha_planilha, textvariable=self.var_conteudos, height=32, font=fonte_texto
+        ).pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(
+            linha_planilha, text="Escolher…", width=92, height=32, corner_radius=8,
+            command=self._escolher_conteudos, fg_color="transparent", border_width=1,
+            border_color=COR_BORDA, text_color=COR_TEXTO,
+            hover_color=("#e3e7eb", "#2a2c2d"), font=self._fonte(12),
+        ).pack(side="left", padx=(6, 0))
+
+        self.botoes = [
+            self.btn_buscar, self.btn_todas, self.btn_gravar, self.btn_relatorio,
+            self.btn_salvar_env,
+        ]
         self.root.protocol("WM_DELETE_WINDOW", self._sair)
 
+    # ------------------------------------------------------------------ tema
+
+    def _mudar_tema(self, escolha: str) -> None:
+        ctk.set_appearance_mode({"Sistema": "system", "Claro": "light", "Escuro": "dark"}[escolha])
+        self.tema_atual = ctk.get_appearance_mode()
+        self._aplicar_estilo_tabela()
+
+    def _tema_mudou(self, modo: str) -> None:
+        self.tema_atual = modo
+        try:
+            self._aplicar_estilo_tabela()
+        except tk.TclError:
+            pass
+
+    def _aplicar_estilo_tabela(self) -> None:
+        escuro = self.tema_atual == "Dark"
+        fundo = "#1a1b1c" if escuro else "#ffffff"
+        cabecalho = "#232526" if escuro else "#f2f4f6"
+        texto = "#e9eaeb" if escuro else "#1a1d21"
+        selecao = "#1f538d" if escuro else "#cfe3f7"
+        texto_selecao = "#ffffff" if escuro else "#0b1b2b"
+        linha_ok = ("#173a26", "#c9f0d7") if escuro else ("#e6f4ea", "#14532d")
+        linha_aviso = ("#3a3217", "#ffe8a3") if escuro else ("#fff4d6", "#6b4f00")
+        linha_erro = ("#3d1c1c", "#ffc9c9") if escuro else ("#fde2e1", "#7f1d1d")
+
+        estilo = ttk.Style(self.root)
+        estilo.theme_use("clam")
+        estilo.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+        estilo.configure(
+            "Treeview",
+            background=fundo, fieldbackground=fundo, foreground=texto,
+            borderwidth=0, relief="flat", rowheight=32, font=FONTE,
+        )
+        estilo.configure(
+            "Treeview.Heading",
+            background=cabecalho, foreground=texto,
+            borderwidth=0, relief="flat", font=FONTE_CABECALHO,
+        )
+        estilo.map("Treeview", background=[("selected", selecao)], foreground=[("selected", texto_selecao)])
+        estilo.map("Treeview.Heading", background=[("active", cabecalho)])
+
+        self.tree.tag_configure("ok", background=linha_ok[0], foreground=linha_ok[1])
+        self.tree.tag_configure("aviso", background=linha_aviso[0], foreground=linha_aviso[1])
+        self.tree.tag_configure("erro", background=linha_erro[0], foreground=linha_erro[1])
+
     # -------------------------------------------------------------- utilidades
+
+    def _janela_mudou(self, evento=None) -> None:
+        """Reavalia a rolagem do painel direito depois de redimensionar a janela."""
+        if evento is not None and evento.widget is not self.root:
+            return
+        try:
+            if self._lateral_agendado is not None:
+                self.root.after_cancel(self._lateral_agendado)
+            self._lateral_agendado = self.root.after(150, self._ajustar_lateral)
+        except tk.TclError:
+            pass
+
+    def _ajustar_lateral(self) -> None:
+        """Mostra a rolagem do painel direito só quando o conteúdo não cabe."""
+        self._lateral_agendado = None
+        canvas = getattr(self.lateral, "_parent_canvas", None)
+        barra = getattr(self.lateral, "_scrollbar", None)
+        if canvas is None or barra is None:
+            return
+        try:
+            area = canvas.bbox("all")
+            if not area or canvas.winfo_height() < 10:
+                return
+            cabe = area[3] <= canvas.winfo_height() + 2
+        except tk.TclError:
+            return
+        if cabe and self._barra_lateral:
+            barra.grid_remove()
+            self._barra_lateral = False
+        elif not cabe and not self._barra_lateral:
+            barra.grid()
+            self._barra_lateral = True
 
     def _periodo_padrao(self) -> None:
         de, ate = descoberta.periodo_padrao()
@@ -268,6 +496,22 @@ class Aplicativo:
         self.var_status.set("Credenciais salvas no .env.")
         messagebox.showinfo("Salvar no .env", "Credenciais salvas.", parent=self.root)
 
+    def _cliente(self) -> ClienteApi:
+        usuario = self.var_usuario.get().strip()
+        senha = self.var_senha.get()
+        if not usuario or not senha:
+            raise RuntimeError("Preencha usuário e senha na janela (ou salve no .env).")
+
+        if self.cliente is not None and self.usuario_logado == usuario:
+            return self.cliente
+
+        api = (self.cfg.get("sistema") or {}).get("api") or {}
+        cliente = ClienteApi(api.get("base_url") or BASE_PADRAO, int(api.get("timeout_seg", 60)))
+        cliente.login(usuario, senha)
+        self.cliente = cliente
+        self.usuario_logado = usuario
+        return cliente
+
     def _parametros_busca(self) -> dict:
         de = descoberta.ler_data(self.var_de.get())
         ate = descoberta.ler_data(self.var_ate.get())
@@ -290,21 +534,7 @@ class Aplicativo:
             "conteudos": caminho,
         }
 
-    def _cliente(self) -> ClienteApi:
-        usuario = self.var_usuario.get().strip()
-        senha = self.var_senha.get()
-        if not usuario or not senha:
-            raise RuntimeError("Preencha usuário e senha na janela (ou salve no .env).")
-
-        if self.cliente is not None and self.usuario_logado == usuario:
-            return self.cliente
-
-        api = (self.cfg.get("sistema") or {}).get("api") or {}
-        cliente = ClienteApi(api.get("base_url") or BASE_PADRAO, int(api.get("timeout_seg", 60)))
-        cliente.login(usuario, senha)
-        self.cliente = cliente
-        self.usuario_logado = usuario
-        return cliente
+    # ---------------------------------------------------------------- tabela
 
     def _valores(self, acao: dict) -> tuple:
         pend = acao["pend"]
@@ -351,20 +581,22 @@ class Aplicativo:
             f"{total} aula(s): {prontas} pronta(s), {gravadas} já gravada(s), {sem_texto} sem conteúdo."
         )
 
+    # --------------------------------------------------------------- estado
+
     def _ocupado(self, ocupado: bool, mensagem: str | None = None) -> None:
         self.ocupado = ocupado
-        estado = ["disabled"] if ocupado else ["!disabled"]
+        estado = "disabled" if ocupado else "normal"
         for botao in self.botoes:
-            botao.state(estado)
+            botao.configure(state=estado)
 
         if ocupado:
-            self.progresso.pack(side="right")
-            self.progresso.start(12)
+            self.progresso.grid(row=0, column=1, sticky="e")
+            self.progresso.start()
             self.var_status.set(mensagem or "Trabalhando…")
             self.root.configure(cursor="watch")
         else:
             self.progresso.stop()
-            self.progresso.pack_forget()
+            self.progresso.grid_forget()
             self.root.configure(cursor="")
 
     def _em_thread(self, tarefa, ao_concluir, mensagem: str) -> None:
@@ -548,7 +780,21 @@ class Aplicativo:
         )
         if acao.get("observacao"):
             texto += f"\n\nObservação: {acao['observacao']}"
-        messagebox.showinfo("Detalhes da aula", texto, parent=self.root)
+
+        janela = ctk.CTkToplevel(self.root)
+        janela.title("Detalhes da aula")
+        janela.geometry("620x500")
+        janela.transient(self.root)
+        janela.grab_set()
+        ctk.CTkLabel(
+            janela, text=f"Aula {pend.get('AULA')} · {pend.get('CODTURMA')}",
+            font=self._fonte(15, "bold"),
+        ).pack(anchor="w", padx=18, pady=(16, 6))
+        caixa = ctk.CTkTextbox(janela, wrap="word", font=self._fonte(12))
+        caixa.pack(fill="both", expand=True, padx=18, pady=(0, 10))
+        caixa.insert("1.0", texto)
+        caixa.configure(state="disabled")
+        ctk.CTkButton(janela, text="Fechar", command=janela.destroy, width=110).pack(pady=(0, 16))
 
     def _abrir_relatorio(self) -> None:
         arquivos = sorted(
@@ -575,6 +821,7 @@ class Aplicativo:
             parent=self.root,
         ):
             return
+        AppearanceModeTracker.remove(self._tema_mudou)
         self.root.destroy()
 
 
@@ -588,7 +835,7 @@ def main(argv=None) -> int:
 
     load_dotenv(RAIZ / ".env")
 
-    root = tk.Tk()
+    root = ctk.CTk()
     app = Aplicativo(root)
 
     if args.de:

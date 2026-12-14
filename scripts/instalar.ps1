@@ -13,7 +13,6 @@ if (-not $python) {
 & $python -m venv .venv
 & ".venv\Scripts\python.exe" -m pip install --upgrade pip
 & ".venv\Scripts\python.exe" -m pip install -r requirements.txt
-& ".venv\Scripts\python.exe" -m playwright install chromium
 
 Write-Host ""
 Write-Host "Instalacao concluida." -ForegroundColor Green

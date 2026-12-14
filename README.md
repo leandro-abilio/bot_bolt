@@ -55,7 +55,7 @@ bot_bolt/
 │  ├─ conteudos.xlsx      # textos a lançar (obrigatória)
 │  └─ pendencias.xlsx     # opcional: execuções dirigidas
 ├─ src/
-│  ├─ gui.py              # interface gráfica (Tkinter)
+│  ├─ gui.py              # interface gráfica (CustomTkinter)
 │  ├─ bot.py              # orquestrador (CLI)
 │  ├─ descoberta.py       # janela de lançamento + pendências na API
 │  ├─ api.py              # cliente da API (login, plano, gravação)
@@ -131,21 +131,31 @@ Duplo clique em `bot_bolt.bat` ou:
 powershell -File scripts\gui.ps1
 ```
 
-A janela já abre com a **janela de lançamento atual** preenchida.
+A janela abre com a **janela de lançamento atual** preenchida. A tabela de
+pendências fica à esquerda e os controles (acesso, consulta e planilha) à
+direita. O visual usa **CustomTkinter** e acompanha o tema do Windows/macOS
+por padrão; o seletor no canto superior direito alterna entre
+**Sistema / Claro / Escuro** na hora.
 
 | Controle | O que faz |
 |---|---|
+| **Sistema / Claro / Escuro** | troca o tema (por padrão segue o sistema) |
 | **Usuário / Senha** | credenciais carregadas do `.env`; a senha fica mascarada |
 | **Mostrar** | revela ou esconde a senha digitada |
 | **Salvar no .env** | grava usuário e senha no `.env` local (com confirmação) |
+| **De / Até / Janela atual** | período da consulta (datas `dd/mm/aaaa`) |
+| **Turma / Disciplina** | filtros opcionais da consulta |
+| **Planilha de conteúdos** | arquivo dos textos, com **Escolher…** |
 | **Buscar Pendências** | consulta o sistema e lista as aulas do período com status |
 | **Selecionar todas** | marca todas as linhas (Ctrl+A também funciona) |
 | **Gravar selecionadas** | pede confirmação e grava só as linhas `PRONTO` |
 | **Abrir relatório** | abre o CSV mais recente da pasta `saida` |
-| duplo clique na linha | mostra os textos completos e a observação |
+| duplo clique na linha | abre os textos completos e a observação |
 
 Cores das linhas: verde = gravada, amarelo = sem conteúdo/bloqueada,
-vermelho = erro. A busca também salva `saida/pendencias.csv`.
+vermelho = erro. A busca também salva `saida/pendencias.csv`. As mensagens
+aparecem no rodapé e a janela não trava: rede e gravação rodam em segundo
+plano.
 
 Opções de linha de comando: `--de` e `--ate` (período inicial) e `--buscar`
 (faz a busca ao abrir). Exemplo:
