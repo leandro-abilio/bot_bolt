@@ -28,12 +28,13 @@ def vazio(valor) -> bool:
     return normalizar(valor) in {"", "VAZIO", "VAZIA", "NAN", "NONE", "-"}
 
 
-def configurar_log(saida: Path) -> logging.Logger:
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
+def configurar_log(saida: Path, console: bool = True) -> logging.Logger:
+    if console:
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
 
     saida.mkdir(parents=True, exist_ok=True)
     log = logging.getLogger("bot_bolt")
@@ -46,7 +47,8 @@ def configurar_log(saida: Path) -> logging.Logger:
     arquivo.setFormatter(formato)
     log.addHandler(arquivo)
 
-    console = logging.StreamHandler(sys.stdout)
-    console.setFormatter(formato)
-    log.addHandler(console)
+    if console:
+        tela = logging.StreamHandler(sys.stdout)
+        tela.setFormatter(formato)
+        log.addHandler(tela)
     return log

@@ -48,12 +48,14 @@ Nesta ordem:
 
 ```
 bot_bolt/
+├─ bot_bolt.bat           # abre a interface gráfica
 ├─ config.yaml            # URL da API e comportamento
 ├─ .env                   # usuário/senha (não compartilhe)
 ├─ dados/
 │  ├─ conteudos.xlsx      # textos a lançar (obrigatória)
 │  └─ pendencias.xlsx     # opcional: execuções dirigidas
 ├─ src/
+│  ├─ gui.py              # interface gráfica (Tkinter)
 │  ├─ bot.py              # orquestrador (CLI)
 │  ├─ descoberta.py       # janela de lançamento + pendências na API
 │  ├─ api.py              # cliente da API (login, plano, gravação)
@@ -62,7 +64,8 @@ bot_bolt/
 │  └─ util.py             # logs e normalização
 ├─ scripts/
 │  ├─ instalar.ps1        # cria .venv e instala dependências
-│  ├─ rodar.ps1           # atalho para o bot
+│  ├─ gui.ps1             # abre a interface
+│  ├─ rodar.ps1           # atalho para o bot (CLI)
 │  └─ exemplo_planilhas.py
 └─ saida/                 # logs e relatórios
 ```
@@ -117,7 +120,35 @@ e `CONTEUDO PREVISTO` vazios/"VAZIO". Serve para rodar uma lista fechada com
 
 Para gerar planilhas de exemplo: `python scripts\exemplo_planilhas.py`.
 
-## 4. Uso
+## 4. Interface gráfica
+
+Duplo clique em `bot_bolt.bat` ou:
+
+```powershell
+powershell -File scripts\gui.ps1
+```
+
+A janela já abre com a **janela de lançamento atual** preenchida.
+
+| Controle | O que faz |
+|---|---|
+| **Buscar Pendências** | consulta o sistema e lista as aulas do período com status |
+| **Selecionar todas** | marca todas as linhas (Ctrl+A também funciona) |
+| **Gravar selecionadas** | pede confirmação e grava só as linhas `PRONTO` |
+| **Abrir relatório** | abre o CSV mais recente da pasta `saida` |
+| duplo clique na linha | mostra os textos completos e a observação |
+
+Cores das linhas: verde = gravada, amarelo = sem conteúdo/bloqueada,
+vermelho = erro. A busca também salva `saida/pendencias.csv`.
+
+Opções de linha de comando: `--de` e `--ate` (período inicial) e `--buscar`
+(faz a busca ao abrir). Exemplo:
+
+```powershell
+powershell -File scripts\gui.ps1 --de 01/08/2026 --ate 31/08/2026 --buscar
+```
+
+## 5. Uso (linha de comando)
 
 ```powershell
 # Simulação da janela atual: login + descoberta + plano, sem gravar
@@ -158,7 +189,7 @@ Relatórios em `saida/relatorio_<modo>.csv`, log em `saida/execucao.log`.
 O CSV traz `ORIGEM` (`descoberta` ou `planilha`) e `FONTE` do texto
 (`planilha`, `app` ou vazio).
 
-## 5. Segurança
+## 6. Segurança
 
 - A senha fica só no `.env`; o token de login vive apenas em memória.
 - O bot **só preenche campo vazio**: para trocar conteúdo existente é preciso
@@ -169,7 +200,7 @@ O CSV traz `ORIGEM` (`descoberta` ou `planilha`) e `FONTE` do texto
 
 Detalhes e procedimento em caso de vazamento: [SECURITY.md](SECURITY.md).
 
-## 6. Limitações
+## 7. Limitações
 
 - Se a API mudar, os endpoints podem parar. Eles foram extraídos do bundle
   `main.dart.js` do próprio app.
