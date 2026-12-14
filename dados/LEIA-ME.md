@@ -7,10 +7,10 @@ Uma linha por aula, com os textos a lançar:
 | Coluna | Exemplo |
 |---|---|
 | UNIDADE | CENTRO DE EDUCAÇÃO PROFISSIONAL HÉLCIO REZENDE DIAS |
-| INSTRUTOR | LEANDRO ABILIO SILVA |
-| EMAIL | leandro.abilio@senai-es.org.br |
-| CODPERLET | AIB2026 |
-| CODTURMA | AIB-ELM-12 |
+| INSTRUTOR | LEANDRO |
+| EMAIL | leandro@senai.br |
+| CODPERLET | COD |
+| CODTURMA | TURMA |
 | DISCIPLINA | ELETRICIDADE GERAL |
 | DATA | 04/12/2026 |
 | TURNO | MATUTINO |
