@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 from dotenv import load_dotenv
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -222,6 +222,54 @@ def _aula_para_excel(valor):
     return int(texto) if texto.isdigit() else texto
 
 
+def _chave_espelho(turma, data, aula) -> tuple[str, str, str]:
+    dia = descoberta.ler_data(data)
+    texto_data = dia.strftime("%d/%m/%Y") if dia else str(data or "").strip()
+    texto_aula = str(aula or "").strip()
+    if texto_aula.endswith(".0"):
+        texto_aula = texto_aula[:-2]
+    return (str(turma or "").strip().upper(), texto_data, texto_aula)
+
+
+def _textos_espelho(caminho: Path) -> dict[tuple, tuple[str, str]]:
+    """Lê um espelho anterior para não perder o que já foi preenchido à mão."""
+    try:
+        wb = load_workbook(caminho, data_only=True, read_only=True)
+    except Exception:
+        return {}
+    try:
+        if "Dados" not in wb.sheetnames:
+            return {}
+        linhas = wb["Dados"].iter_rows(values_only=True)
+        cabecalho = next(linhas, None)
+        if not cabecalho:
+            return {}
+
+        nomes = [normalizar(coluna) for coluna in cabecalho]
+        try:
+            i_turma = nomes.index(normalizar("CODTURMA"))
+            i_data = nomes.index(normalizar("DATA"))
+            i_aula = nomes.index(normalizar("AULA"))
+            i_previsto = nomes.index(normalizar("CONTEUDO PREVISTO"))
+            i_realizado = nomes.index(normalizar("CONTEUDO REALIZADO"))
+        except ValueError:
+            return {}
+
+        textos: dict[tuple, tuple[str, str]] = {}
+        for linha in linhas:
+            if not any(linha):
+                continue
+            previsto = str(linha[i_previsto] or "").strip()
+            realizado = str(linha[i_realizado] or "").strip()
+            if not previsto and not realizado:
+                continue
+            chave = _chave_espelho(linha[i_turma], linha[i_data], linha[i_aula])
+            textos[chave] = (previsto, realizado)
+        return textos
+    finally:
+        wb.close()
+
+
 def salvar_espelho(acoes: list[dict], caminho: Path) -> Path:
     """Gera um .xlsx no mesmo formato de dados/conteudos.xlsx, já preenchido.
 
@@ -229,7 +277,12 @@ def salvar_espelho(acoes: list[dict], caminho: Path) -> Path:
     o arquivo direto como planilha de conteúdos (ou copiar as linhas), sem
     remontar as colunas.
     """
+    if not acoes and caminho.exists():
+        # Busca sem pendências: não apaga um espelho que pode ter edições.
+        return caminho
+
     caminho.parent.mkdir(parents=True, exist_ok=True)
+    anteriores = _textos_espelho(caminho) if caminho.exists() else {}
 
     wb = Workbook()
     aba = wb.active
@@ -238,6 +291,14 @@ def salvar_espelho(acoes: list[dict], caminho: Path) -> Path:
 
     for acao in acoes:
         pend = acao["pend"]
+        previsto = acao.get("previsto") or None
+        realizado = acao.get("realizado") or None
+        antigo = anteriores.get(
+            _chave_espelho(pend.get("CODTURMA"), pend.get("DATA"), pend.get("AULA"))
+        )
+        if antigo:
+            previsto = previsto or antigo[0] or None
+            realizado = realizado or antigo[1] or None
         aba.append([
             pend.get("UNIDADE", ""),
             pend.get("INSTRUTOR", ""),
@@ -249,8 +310,8 @@ def salvar_espelho(acoes: list[dict], caminho: Path) -> Path:
             pend.get("TURNO", ""),
             _aula_para_excel(pend.get("AULA")),
             pend.get("FREQUENCIA LIBERADA", ""),
-            acao.get("previsto") or None,
-            acao.get("realizado") or None,
+            realizado,  # coluna K: CONTEUDO REALIZADO
+            previsto,   # coluna L: CONTEUDO PREVISTO
         ])
 
     fonte_cabecalho = Font(bold=True, color="FFFFFF")

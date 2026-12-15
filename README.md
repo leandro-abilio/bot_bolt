@@ -149,6 +149,7 @@ por padrão; o seletor no canto superior direito alterna entre
 | **De / Até / Janela atual** | período da consulta (datas `dd/mm/aaaa`) |
 | **Turma / Disciplina** | filtros opcionais da consulta |
 | **Planilha de conteúdos** | arquivo dos textos, com **Escolher…** |
+| **Usar espelho editado** | aponta a planilha para o `conteudos_espelho.xlsx` da última busca |
 | **Buscar Pendências** | consulta o sistema e lista as aulas do período com status |
 | **Selecionar todas** | marca todas as linhas (Ctrl+A também funciona) |
 | **Gravar selecionadas** | pede confirmação e grava só as linhas `PRONTO` |
@@ -161,8 +162,8 @@ vermelho = erro. A busca também salva `saida/pendencias.csv`. As mensagens
 aparecem no rodapé e a janela não trava: rede e gravação rodam em segundo
 plano.
 
-Opções de linha de comando: `--de` e `--ate` (período inicial) e `--buscar`
-(faz a busca ao abrir). Exemplo:
+Opções de linha de comando: `--de` e `--ate` (período inicial), `--conteudos`
+(planilha já selecionada) e `--buscar` (faz a busca ao abrir). Exemplo:
 
 ```powershell
 powershell -File scripts\gui.ps1 --de 01/08/2026 --ate 31/08/2026 --buscar
@@ -224,9 +225,15 @@ Fluxo sugerido:
 
 1. **Buscar Pendências** (ou rodar a CLI) para gerar o espelho.
 2. **Abrir espelho**, completar as células amarelas no Excel e salvar.
-3. Usar o próprio arquivo como planilha de conteúdos:
-   `--conteudos saida\conteudos_espelho.xlsx` — ou copiar as linhas para a
-   `dados/conteudos.xlsx`.
+3. Na GUI, clicar em **Usar espelho editado** e **Buscar Pendências** de novo —
+   ou passar `--conteudos saida\conteudos_espelho.xlsx` na CLI. Também dá para
+   copiar as linhas para a `dados/conteudos.xlsx`.
+
+O espelho **preserva o que já foi preenchido à mão**: se ele for regerado por
+uma busca, os textos existentes são mantidos e só as células ainda vazias são
+atualizadas. Busca sem pendências não apaga o espelho: o arquivo anterior é
+mantido. Se a planilha de conteúdos mudar depois de uma busca, o botão
+**Gravar selecionadas** refaz a busca sozinho antes de pedir confirmação.
 
 A aba `STATUS` é só referência do que foi planejado (`STATUS`, `FONTE`,
 `ORIGEM`, `OBSERVACAO`) e não é usada na leitura. Se o espelho estiver aberto

@@ -82,6 +82,8 @@ class Aplicativo:
         self.acoes: list[dict] = []
         self.acoes_por_iid: dict[str, dict] = {}
         self.iid_por_acao: dict[int, str] = {}
+        self.assinatura_busca: tuple[str, int] | None = None
+        self.selecao_pendente: list[tuple] | None = None
         self.ocupado = False
         self.usuario_logado = ""
         self.senha_visivel = False
@@ -348,6 +350,18 @@ class Aplicativo:
             hover_color=("#e3e7eb", "#2a2c2d"), font=self._fonte(12),
         ).pack(side="left", padx=(6, 0))
 
+        ctk.CTkButton(
+            consulta, text="Usar espelho editado", height=30, corner_radius=8,
+            command=self._usar_espelho, fg_color="transparent", border_width=1,
+            border_color=COR_BORDA, text_color=COR_TEXTO,
+            hover_color=("#e3e7eb", "#2a2c2d"), font=self._fonte(12),
+        ).pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(
+            consulta,
+            text="Editou o espelho? Clique acima e busque de novo.",
+            text_color=COR_SUAVE, font=self._fonte(11), anchor="w", justify="left",
+        ).pack(fill="x", pady=(4, 0))
+
         self.botoes = [
             self.btn_buscar, self.btn_todas, self.btn_gravar, self.btn_relatorio,
             self.btn_espelho, self.btn_salvar_env,
@@ -446,6 +460,21 @@ class Aplicativo:
         )
         if caminho:
             self.var_conteudos.set(caminho)
+
+    def _usar_espelho(self) -> None:
+        caminho = SAIDA / "conteudos_espelho.xlsx"
+        if not caminho.exists():
+            messagebox.showinfo(
+                "Usar espelho",
+                "Ainda não existe espelho. Use “Buscar Pendências” primeiro.",
+                parent=self.root,
+            )
+            return
+        self.var_conteudos.set(str(caminho))
+        self.var_status.set(
+            "Planilha de conteúdos: espelho editado. "
+            "Clique em “Buscar Pendências” para aplicar os textos."
+        )
 
     def _alternar_senha(self) -> None:
         self.senha_visivel = not self.senha_visivel
@@ -573,7 +602,12 @@ class Aplicativo:
     def _atualizar_resumo(self) -> None:
         total = len(self.acoes)
         if not total:
-            self.var_status.set("Nenhuma aula pendente no período.")
+            if (SAIDA / "conteudos_espelho.xlsx").exists():
+                self.var_status.set(
+                    "Nenhuma aula pendente no período. O espelho anterior foi mantido."
+                )
+            else:
+                self.var_status.set("Nenhuma aula pendente no período.")
             return
 
         prontas = sum(1 for a in self.acoes if a["status"] == "PRONTO")
@@ -628,6 +662,7 @@ class Aplicativo:
 
     def _falhou(self, mensagem: str) -> None:
         self._ocupado(False)
+        self.selecao_pendente = None
         self.var_status.set("Falhou.")
         self.log.error("Falha na interface: %s", mensagem)
         messagebox.showerror("Erro", mensagem, parent=self.root)
@@ -655,6 +690,7 @@ class Aplicativo:
         try:
             parametros = self._parametros_busca()
         except ValueError as erro:
+            self.selecao_pendente = None
             messagebox.showwarning("Buscar Pendências", str(erro), parent=self.root)
             return
 
@@ -679,6 +715,13 @@ class Aplicativo:
             salvar_espelho(acoes, SAIDA / "conteudos_espelho.xlsx")
         except RuntimeError as erro:
             self.log.warning("%s", erro)
+
+        caminho = parametros["conteudos"]
+        try:
+            mtime = caminho.stat().st_mtime_ns
+        except OSError:
+            mtime = None
+        self.assinatura_busca = (str(caminho), mtime)
         return acoes
 
     def _mostrar_busca(self, acoes: list[dict]) -> None:
@@ -689,6 +732,22 @@ class Aplicativo:
         self.var_status.set(
             f"{self.var_status.get()} Período {self.var_de.get()} a {self.var_ate.get()}."
         )
+
+        if self.selecao_pendente is not None:
+            chaves = set(self.selecao_pendente)
+            self.selecao_pendente = None
+            alvos = []
+            for acao in self.acoes:
+                pend = acao["pend"]
+                chave = (pend.get("CODTURMA"), pend.get("DATA"), pend.get("AULA"))
+                iid = self.iid_por_acao.get(id(acao))
+                if chave in chaves and iid:
+                    alvos.append(iid)
+            if alvos:
+                self.tree.selection_set(alvos)
+                self.root.after(150, self._gravar)
+            else:
+                self.var_status.set("As aulas selecionadas não estão mais pendentes.")
 
     def _selecionar_todas(self, _evento=None) -> str:
         self.tree.selection_set(self.tree.get_children())
@@ -706,6 +765,21 @@ class Aplicativo:
             messagebox.showwarning("Gravar", "Faça uma busca primeiro.", parent=self.root)
             return
 
+        if self.assinatura_busca:
+            caminho, mtime = self.assinatura_busca
+            try:
+                atual = Path(caminho).stat().st_mtime_ns
+            except OSError:
+                atual = None
+            if atual != mtime:
+                self.selecao_pendente = [
+                    (a["pend"].get("CODTURMA"), a["pend"].get("DATA"), a["pend"].get("AULA"))
+                    for a in self._selecionadas()
+                ]
+                self.var_status.set("Planilha de conteúdos alterada — atualizando a busca…")
+                self._buscar()
+                return
+
         selecionadas = self._selecionadas()
         if not selecionadas:
             messagebox.showwarning(
@@ -717,10 +791,16 @@ class Aplicativo:
 
         prontas = [a for a in selecionadas if a["status"] == "PRONTO"]
         if not prontas:
+            dica = ""
+            if any(a["status"] == "SEM CONTEUDO" for a in selecionadas):
+                dica = (
+                    "\n\nSe você preencheu o espelho no Excel, clique em "
+                    "“Usar espelho editado” e faça a busca de novo."
+                )
             messagebox.showwarning(
                 "Gravar",
                 "Nenhuma das aulas selecionadas está pronta para gravar "
-                "(sem conteúdo, bloqueada ou já gravada).",
+                "(sem conteúdo, bloqueada ou já gravada)." + dica,
                 parent=self.root,
             )
             return
@@ -858,6 +938,7 @@ def main(argv=None) -> int:
     parser.add_argument("--self-test", action="store_true", help="monta a janela, testa a busca e fecha")
     parser.add_argument("--de", help="data inicial já preenchida")
     parser.add_argument("--ate", help="data final já preenchida")
+    parser.add_argument("--conteudos", help="planilha de conteúdos já selecionada")
     parser.add_argument("--buscar", action="store_true", help="faz a busca automaticamente ao abrir")
     args = parser.parse_args(argv)
 
@@ -870,6 +951,8 @@ def main(argv=None) -> int:
         app.var_de.set(args.de)
     if args.ate:
         app.var_ate.set(args.ate)
+    if args.conteudos:
+        app.var_conteudos.set(args.conteudos)
 
     if args.self_test:
         try:
