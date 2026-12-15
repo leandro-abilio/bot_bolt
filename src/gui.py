@@ -720,7 +720,7 @@ class Aplicativo:
         try:
             mtime = caminho.stat().st_mtime_ns
         except OSError:
-            mtime = 0
+            mtime = None
         self.assinatura_busca = (str(caminho), mtime)
         return acoes
 

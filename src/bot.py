@@ -310,8 +310,8 @@ def salvar_espelho(acoes: list[dict], caminho: Path) -> Path:
             pend.get("TURNO", ""),
             _aula_para_excel(pend.get("AULA")),
             pend.get("FREQUENCIA LIBERADA", ""),
-            previsto,
-            realizado,
+            realizado,  # coluna K: CONTEUDO REALIZADO
+            previsto,   # coluna L: CONTEUDO PREVISTO
         ])
 
     fonte_cabecalho = Font(bold=True, color="FFFFFF")
