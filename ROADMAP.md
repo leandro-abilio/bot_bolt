@@ -1,6 +1,6 @@
 # Roadmap — bot_bolt
 
-> **Versão:** 0.5.1 · **Última atualização:** 14/12/2026 · commit **`PENDENTE`**
+> **Versão:** 0.5.1 · **Última atualização:** 14/12/2026 · commit **`d12b1f5`**
 > **Repositório:** <https://github.com/leandro-abilio/bot_bolt>
 
 Roadmap de desenvolvimento do projeto: o que o produto faz hoje, os marcos já
@@ -130,6 +130,7 @@ reais gravadas e verificadas em 14/12/2026, janela de lançamento de 1–15 ou
 - Botão **Usar espelho editado** aponta a planilha de conteúdos para o espelho;
   se a planilha mudar depois da busca, **Gravar selecionadas** refaz a busca e
   mantém a seleção.
+- Corrigido: o espelho gravava previsto/realizado nas colunas trocadas.
 - O espelho **preserva textos preenchidos à mão** quando é regerado; busca sem
   pendências mantém o arquivo anterior em vez de apagá-lo.
 
@@ -292,7 +293,7 @@ HTTP 200.
 | 0.3 | `9223487` | descoberta de pendências + fallback do app |
 | 0.4 | `082977d` | GUI CustomTkinter, temas e credenciais na janela |
 | 0.5 | `84dace9` | espelho de conteúdos gerado junto do relatório |
-| 0.5.1 | PENDENTE | usa o espelho editado, preserva edições e rebusca ao gravar |
+| 0.5.1 | `78aeafd`, `d12b1f5` | usa o espelho editado, preserva edições, rebusca ao gravar e corrige colunas invertidas do espelho |
 
 ---
 
